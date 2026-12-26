@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#111827">
-<title>Home Remote</title>
+<title>Home Remote Diagnostic</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:24px;background:#111827;color:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
@@ -32,9 +32,9 @@ button:disabled{opacity:.5}
 </div>
 
 <div class="panel">
-<h2>Pair Philips TV</h2>
-<p>Start pairing. Check the TV screen for a PIN.</p>
-<button id="pair">Start TV pairing</button>
+<h2>Pairing diagnostic</h2>
+<p>Send the Philips pairing request.</p>
+<button id="pair">Send pairing request</button>
 </div>
 
 <div class="panel">
@@ -51,61 +51,73 @@ function log(message) {
   $("log").textContent += "\n" + message;
 }
 
+function makeDeviceId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, b =>
+    b.toString(16).padStart(2,"0")
+  ).join("");
+}
+
 $("test").onclick = async () => {
-  $("log").textContent = "Testing HTTPS...";
+  $("log").textContent = "Testing HTTPS GET...";
   try {
-    const r = await fetch(base()+"/system", {
+    const response = await fetch(base()+"/system", {
+      method:"GET",
       cache:"no-store"
     });
-    const data = await r.json();
-    log("HTTP " + r.status);
-    log("API " + data.api_version.Major + "." +
-        data.api_version.Minor + "." + data.api_version.Patch);
-  } catch(e) {
-    log("GET failed: " + e.message);
+    const data = await response.json();
+    log("GET succeeded: HTTP " + response.status);
+    log("API version: " + JSON.stringify(data.api_version));
+  } catch(error) {
+    log("GET failed: " + error.name + ": " + error.message);
   }
 };
 
 $("pair").onclick = async () => {
-  $("log").textContent = "Sending pairing request...";
   $("pair").disabled = true;
+  $("log").textContent = "Preparing pairing request...";
 
-  const id = Array.from(
-    crypto.getRandomValues(new Uint8Array(16)),
-    b => b.toString(16).padStart(2,"0")
-  ).join("");
-
-  const payload = {
-    access: {
-      scope: ["read","write","control"]
-    },
-    device: {
-      app_id: "1",
-      app_name: "Home Remote",
-      device_name: "Home Remote iPhone",
-      device_os: "iOS",
-      type: "native",
-      id: id
-    }
+  const device = {
+    device_name:"Home Remote",
+    device_os:"iOS",
+    type:"native",
+    id:makeDeviceId(),
+    app_id:"app.id",
+    app_name:"Home Remote"
   };
 
+  const payload = {
+    access:{
+      scope:["read","write","control"]
+    },
+    device:device
+  };
+
+  log("Endpoint: /6/pair/request");
+  log("Method: POST");
+  log("Content-Type: text/plain");
+  log("Mode: no-cors");
+  log("Device ID created locally.");
+
   try {
-    const r = await fetch(base()+"/pair/request", {
+    await fetch(base()+"/pair/request", {
       method:"POST",
-      mode:"cors",
+      mode:"no-cors",
       cache:"no-store",
-      headers: {
+      headers:{
         "Content-Type":"text/plain;charset=UTF-8"
       },
       body:JSON.stringify(payload)
     });
 
-    const body = await r.text();
-    log("Pair request HTTP " + r.status);
-    log(body);
-  } catch(e) {
-    log("Browser could not read response: " + e.message);
-    log("IMPORTANT: Check whether the TV displayed a PIN anyway.");
+    log("Browser completed the request without a network error.");
+    log("The response is hidden by no-cors.");
+    log("CHECK THE TV SCREEN NOW FOR A PIN.");
+    log("If no PIN appears, the request was not confirmed.");
+
+  } catch(error) {
+    log("REQUEST FAILED: " + error.name + ": " + error.message);
+    log("Possible network, certificate or browser restriction.");
   } finally {
     $("pair").disabled = false;
   }
