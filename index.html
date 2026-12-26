@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111827">
   <title>Home Remote – Connection Test</title>
+
   <style>
     * { box-sizing: border-box; }
 
@@ -24,7 +25,10 @@
 
     h1 { font-size: 27px; }
 
-    p { color: #aab4c5; line-height: 1.5; }
+    p {
+      color: #aab4c5;
+      line-height: 1.5;
+    }
 
     label {
       display: block;
@@ -54,6 +58,10 @@
       font-weight: 700;
     }
 
+    button:disabled {
+      opacity: 0.5;
+    }
+
     #results {
       margin-top: 25px;
       padding: 16px;
@@ -62,7 +70,8 @@
       white-space: pre-wrap;
       overflow-wrap: anywhere;
       line-height: 1.6;
-      min-height: 100px;
+      min-height: 110px;
+      font-size: 14px;
     }
 
     .note {
@@ -78,22 +87,24 @@
   <p>Philips TV – Connection Test</p>
 
   <label for="tvip">TV IP address</label>
+
   <input
     id="tvip"
     type="text"
     inputmode="decimal"
     placeholder="Example: 192.168.1.100"
     autocomplete="off"
+    value=""
   >
 
   <button id="test">Test TV Connection</button>
 
   <div id="results" aria-live="polite">
-    Ready for connection test.
+Ready for connection test.
   </div>
 
   <p class="note">
-    This test does not pair with the TV or change any TV settings.
+    Diagnostic test only. No pairing or TV settings will be changed.
   </p>
 </main>
 
@@ -110,7 +121,7 @@ async function probe(url, label) {
   show("\nTesting " + label + "...");
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
+  const timeout = setTimeout(() => controller.abort(), 7000);
 
   try {
     const response = await fetch(url, {
@@ -123,12 +134,24 @@ async function probe(url, label) {
     show(label + ": HTTP " + response.status);
 
     const data = await response.text();
-    show("Response received (" + data.length + " characters).");
 
-    return true;
+    show("Response received: " + data.length + " characters.");
+
+    if (data.length > 0) {
+      show("Response preview:");
+      show(data.substring(0, 500));
+    }
+
   } catch (error) {
-    show(label + ": " + error.name + " – " + error.message);
-    return false;
+    show(label + ": " + error.name);
+    show("Details: " + error.message);
+
+    if (error.name === "AbortError") {
+      show("The request timed out.");
+    } else {
+      show("The browser may have blocked the local connection.");
+    }
+
   } finally {
     clearTimeout(timeout);
   }
@@ -146,19 +169,19 @@ button.addEventListener("click", async () => {
   output.textContent = "Starting connection tests...";
 
   await probe(
-    "http://" + ip + ":1925/6/system",
-    "HTTP port 1925"
+    "http://" + ip + ":1925/system",
+    "Philips API – HTTP port 1925"
   );
 
   await probe(
     "https://" + ip + ":1926/6/system",
-    "HTTPS port 1926"
+    "Philips API – HTTPS port 1926"
   );
 
   show("\nConnection tests completed.");
+
   button.disabled = false;
 });
 </script>
 </body>
 </html>
-
