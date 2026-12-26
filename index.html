@@ -1,126 +1,72 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#111827">
-<title>Home Remote Diagnostic</title>
+<title>Home Remote – Connection Diagnostics</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:24px;background:#111827;color:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
-main{max-width:440px;margin:auto}
-h1{font-size:28px}
-p{color:#aab4c5}
-input,button{width:100%;padding:15px;margin:7px 0;border-radius:10px;font-size:16px}
-input{background:#1f2937;color:white;border:1px solid #475569}
+body{margin:0;padding:22px;background:#111827;color:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:480px;margin:auto}
+h1{font-size:27px;margin:8px 0}
+p{color:#aab4c5;line-height:1.45}
+.panel{background:#1f2937;padding:16px;border-radius:14px;margin:15px 0}
+label{display:block;color:#cbd5e1;margin-bottom:6px}
+input,button{width:100%;padding:14px;margin:7px 0;border-radius:10px;font-size:16px}
+input{background:#111827;color:white;border:1px solid #475569}
 button{border:0;background:#f59e0b;color:#111827;font-weight:700}
 button:disabled{opacity:.5}
-.panel{background:#1f2937;padding:16px;border-radius:14px;margin:16px 0}
-#log{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#cbd5e1}
+#log{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#dbeafe;line-height:1.5}
+.small{font-size:13px;color:#94a3b8}
 </style>
 </head>
 <body>
 <main>
 <h1>Home Remote</h1>
-<p>Philips Titan OS · JointSPACE 6.1</p>
-
+<p>Philips Titan OS · JointSPACE 6.1 · Connection diagnostics v2</p>
 <div class="panel">
-<label>TV IP address</label>
-<input id="ip" value="192.168.1.189">
-<button id="test">Test HTTPS connection</button>
+<label for="ip">TV IP address</label>
+<input id="ip" value="192.168.1.189" autocomplete="off">
+<button id="https">Test HTTPS (normal browser security)</button>
+<button id="http">Test HTTP (port 1925)</button>
+<button id="cors">Test CORS preflight (HTTPS)</button>
 </div>
-
-<div class="panel">
-<h2>Pairing diagnostic</h2>
-<p>Send the Philips pairing request.</p>
-<button id="pair">Send pairing request</button>
-</div>
-
 <div class="panel">
 <h3>Diagnostic log</h3>
-<div id="log">Ready.</div>
+<div id="log">Ready. This version does not use no-cors: every successful response must be readable by the PWA.</div>
 </div>
+<p class="small">No PIN is requested and no pairing credentials are created or stored by these tests.</p>
 </main>
-
 <script>
-const $ = id => document.getElementById(id);
-const base = () => "https://" + $("ip").value.trim() + ":1926/6";
-
-function log(message) {
-  $("log").textContent += "\n" + message;
+const $=id=>document.getElementById(id);
+const host=()=>$("ip").value.trim();
+const url=(scheme,port)=>`${scheme}://${host()}:${port}/6/system`;
+function log(s){$("log").textContent+="\n"+s;}
+function start(){ $("log").textContent="Running test…"; }
+function result(label,scheme,port){return `${label}: ${url(scheme,port)}`;}
+async function testGet(scheme,port){
+ start(); log(result("URL",scheme,port));
+ try{
+  const r=await fetch(url(scheme,port),{method:"GET",cache:"no-store",mode:"cors"});
+  log(`FETCH OK · HTTP ${r.status}`);
+  log(`Content-Type: ${r.headers.get("content-type")||"(not exposed)"}`);
+  const body=await r.text();
+  log(`Readable response: ${body.length} characters`);
+  try{const j=JSON.parse(body);log(`API version: ${JSON.stringify(j.api_version||"not present")}`);}
+  catch{log("Response was not JSON.");}
+ }catch(e){log(`FETCH FAILED · ${e.name}: ${e.message}`);log("A browser fetch failure can mean TLS trust, mixed content, local-network permission, or CORS. The browser does not expose which one in every case.");}
 }
-
-function makeDeviceId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, b =>
-    b.toString(16).padStart(2,"0")
-  ).join("");
-}
-
-$("test").onclick = async () => {
-  $("log").textContent = "Testing HTTPS GET...";
-  try {
-    const response = await fetch(base()+"/system", {
-      method:"GET",
-      cache:"no-store"
-    });
-    const data = await response.json();
-    log("GET succeeded: HTTP " + response.status);
-    log("API version: " + JSON.stringify(data.api_version));
-  } catch(error) {
-    log("GET failed: " + error.name + ": " + error.message);
-  }
-};
-
-$("pair").onclick = async () => {
-  $("pair").disabled = true;
-  $("log").textContent = "Preparing pairing request...";
-
-  const device = {
-    device_name:"Home Remote",
-    device_os:"iOS",
-    type:"native",
-    id:makeDeviceId(),
-    app_id:"app.id",
-    app_name:"Home Remote"
-  };
-
-  const payload = {
-    access:{
-      scope:["read","write","control"]
-    },
-    device:device
-  };
-
-  log("Endpoint: /6/pair/request");
-  log("Method: POST");
-  log("Content-Type: text/plain");
-  log("Mode: no-cors");
-  log("Device ID created locally.");
-
-  try {
-    await fetch(base()+"/pair/request", {
-      method:"POST",
-      mode:"no-cors",
-      cache:"no-store",
-      headers:{
-        "Content-Type":"text/plain;charset=UTF-8"
-      },
-      body:JSON.stringify(payload)
-    });
-
-    log("Browser completed the request without a network error.");
-    log("The response is hidden by no-cors.");
-    log("CHECK THE TV SCREEN NOW FOR A PIN.");
-    log("If no PIN appears, the request was not confirmed.");
-
-  } catch(error) {
-    log("REQUEST FAILED: " + error.name + ": " + error.message);
-    log("Possible network, certificate or browser restriction.");
-  } finally {
-    $("pair").disabled = false;
-  }
+$("https").onclick=()=>testGet("https",1926);
+$("http").onclick=()=>testGet("http",1925);
+$("cors").onclick=async()=>{
+ start();log(result("CORS target","https",1926));
+ try{
+  const r=await fetch(url("https",1926),{method:"OPTIONS",mode:"cors",cache:"no-store",headers:{"Origin":location.origin,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"content-type"}});
+  log(`OPTIONS FETCH OK · HTTP ${r.status}`);
+  for(const h of ["access-control-allow-origin","access-control-allow-methods","access-control-allow-headers"])
+   log(`${h}: ${r.headers.get(h)||"(missing or not exposed)"}`);
+ }catch(e){log(`OPTIONS FAILED · ${e.name}: ${e.message}`);log("CORS cannot be judged until the browser can establish trusted HTTPS to the TV.");}
 };
 </script>
 </body>
